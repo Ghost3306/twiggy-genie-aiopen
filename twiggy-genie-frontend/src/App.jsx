@@ -1,24 +1,51 @@
-import { useState, useEffect } from 'react'
-import './App.css'
+import { useEffect, useState } from "react";
+import { clearToken, fetchProfile, getToken } from "./api";
+import AuthPage from "./components/AuthPage";
+import HomePage from "./components/HomePage";
 
-function App() {
-  const [apiStatus, setApiStatus] = useState("Checking API...");
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
-    fetch("http://localhost:8000/")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
+    const token = getToken();
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    fetchProfile()
+      .then((profile) => setUser(profile))
+      .catch(() => {
+        // Token invalid or expired -> clear it and show login
+        clearToken();
+        setUser(null);
       })
-      .then((data) => setApiStatus(`${data.message}`))
-      .catch((err) => setApiStatus(`API offline (${err.message})`));
+      .finally(() => setCheckingAuth(false));
   }, []);
 
+  function handleLogout() {
+    clearToken();
+    setUser(null);
+  }
+
+  if (checkingAuth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 text-sm text-slate-600">
+        Verifying session with backend...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPage onAuthSuccess={(u) => setUser(u)} />;
+  }
+
   return (
-    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-      {apiStatus}
-    </span>
+    <HomePage
+      user={user}
+      onUserUpdated={(updated) => setUser(updated)}
+      onLogout={handleLogout}
+    />
   );
 }
-
-export default App; 
