@@ -63,3 +63,102 @@ export function fetchProfile() {
 export function updateProfile(payload) {
   return request("/api/profile", { method: "PUT", body: payload, auth: true });
 }
+
+
+// ------------------------------------------------------------------
+// M2 COMMERCE API HELPERS
+// ------------------------------------------------------------------
+export function fetchRestaurants(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "" && v !== false) {
+      qs.set(k, String(v));
+    }
+  });
+  const queryStr = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/api/restaurants${queryStr}`, { method: "GET", auth: true });
+}
+
+export function fetchMenu(restaurantId, params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "" && v !== false) {
+      qs.set(k, String(v));
+    }
+  });
+  const queryStr = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/api/restaurants/${restaurantId}/menu${queryStr}`, {
+    method: "GET",
+    auth: true,
+  });
+}
+
+export function fetchCart() {
+  return request("/api/cart", { method: "GET", auth: true });
+}
+
+export function addToCartApi(dishId, quantity = 1, notes = "") {
+  return request("/api/cart/items", {
+    method: "POST",
+    body: { dish_id: dishId, quantity, notes },
+    auth: true,
+  });
+}
+
+export function updateCartItemApi(dishId, quantity) {
+  return request(`/api/cart/items/${dishId}`, {
+    method: "PUT",
+    body: { quantity },
+    auth: true,
+  });
+}
+
+export function clearCartApi() {
+  return request("/api/cart", { method: "DELETE", auth: true });
+}
+
+export function previewOrderApi() {
+  return request("/api/orders/preview", { method: "POST", auth: true });
+}
+
+export function placeOrderApi(confirmationId, highValueConfirmed = false) {
+  return request("/api/orders/place", {
+    method: "POST",
+    body: {
+      confirmation_id: confirmationId,
+      high_value_confirmed: highValueConfirmed,
+    },
+    auth: true,
+  });
+}
+
+export function fetchOrders() {
+  return request("/api/orders", { method: "GET", auth: true });
+}
+
+export function trackOrderApi(orderId) {
+  return request(`/api/orders/${orderId}`, { method: "GET", auth: true });
+}
+
+export function cancelOrderApi(orderId) {
+  return request(`/api/orders/${orderId}/cancel`, { method: "POST", auth: true });
+}
+
+// ------------------------------------------------------------------
+// HOTEL PARTNER PORTAL API HELPERS (/hotel)
+// ------------------------------------------------------------------
+export function fetchHotelRestaurants() {
+  return request("/api/hotel/restaurants", { method: "GET" });
+}
+
+export function fetchHotelOrders(restaurantId = "") {
+  const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : "";
+  return request(`/api/hotel/orders${qs}`, { method: "GET" });
+}
+
+export function updateHotelOrderStatus(orderId, status) {
+  return request(`/api/hotel/orders/${orderId}/status`, {
+    method: "PATCH",
+    body: { status },
+  });
+}

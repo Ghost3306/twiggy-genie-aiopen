@@ -2,12 +2,17 @@ import { useEffect, useState } from "react";
 import { clearToken, fetchProfile, getToken } from "./api";
 import AuthPage from "./components/AuthPage";
 import HomePage from "./components/HomePage";
+import HotelDashboard from "./components/HotelDashboard";
 
 export default function App() {
+  const isHotelRoute = window.location.pathname.startsWith("/hotel");
+
   const [user, setUser] = useState(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [checkingAuth, setCheckingAuth] = useState(!isHotelRoute);
 
   useEffect(() => {
+    if (isHotelRoute) return;
+
     const token = getToken();
     if (!token) {
       setCheckingAuth(false);
@@ -17,12 +22,16 @@ export default function App() {
     fetchProfile()
       .then((profile) => setUser(profile))
       .catch(() => {
-        // Token invalid or expired -> clear it and show login
         clearToken();
         setUser(null);
       })
       .finally(() => setCheckingAuth(false));
-  }, []);
+  }, [isHotelRoute]);
+
+  // Separate URL for hotels: /hotel
+  if (isHotelRoute) {
+    return <HotelDashboard />;
+  }
 
   function handleLogout() {
     clearToken();

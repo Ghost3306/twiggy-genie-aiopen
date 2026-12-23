@@ -15,3 +15,6 @@ ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+MAX_AUTO_ORDER_BUDGET = int(os.getenv("MAX_AUTO_ORDER_BUDGET", "2000"))
+CONFIRMATION_TTL_SECONDS = int(os.getenv("CONFIRMATION_TTL_SECONDS", "300"))
