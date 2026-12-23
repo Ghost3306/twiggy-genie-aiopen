@@ -19,6 +19,11 @@ from app.models import (
     Restaurant,
     User,
 )
+from app.services.guardrails import (
+    assert_cart_allowed_for_user,
+    assert_dish_allowed_for_user,
+)
+from app.services.sanitizer import sanitize_text
 
 # Default city centroids when a user hasn't saved exact lat/lng
 CITY_COORDS = {
@@ -71,20 +76,8 @@ def calculate_eta_minutes(
 
 
 def simulate_order_status(order: Order) -> str:
-    """Deterministic order-status simulator driven by elapsed time since creation."""
-    if order.status == "CANCELLED":
-        return "CANCELLED"
-
-    created = order.created_at
-    if created.tzinfo is None:
-        created = created.replace(tzinfo=timezone.utc)
-
-    elapsed = (utcnow() - created).total_seconds()
-    current_status = "PLACED"
-    for threshold_sec, status_label in ORDER_STAGES:
-        if elapsed >= threshold_sec:
-            current_status = status_label
-    return current_status
+    """Manual hotel mode: status only changes when the hotel (or cancel API) updates it."""
+    return order.status
 
 
 def compute_cart_hash(items: list[CartItem]) -> str:
@@ -111,6 +104,7 @@ async def get_or_create_cart(db: AsyncSession, user: User) -> Cart:
         select(Cart)
         .options(selectinload(Cart.items).selectinload(CartItem.dish).selectinload(Dish.restaurant))
         .where(Cart.user_id == user.id)
+        .execution_options(populate_existing=True)
     )
     res = await db.execute(stmt)
     cart = res.scalar_one_or_none()
@@ -170,6 +164,7 @@ async def search_restaurants(
             if q_lower and (
                 q_lower not in r.name.lower()
                 and q_lower not in r.cuisine.lower()
+                and q_lower not in (r.description or "").lower()
                 and q_lower not in d.name.lower()
             ):
                 continue
@@ -193,7 +188,7 @@ async def search_restaurants(
                 "name": r.name,
                 "city": r.city,
                 "cuisine": r.cuisine,
-                "description": r.description,  # Hook: wrap with sanitizer.py before sending to LLM
+                "description": sanitize_text(r.description),
                 "rating": r.rating,
                 "open_hours": r.open_hours,
                 "is_open": r.is_open,
@@ -258,7 +253,7 @@ async def get_restaurant_menu(
             "name": restaurant.name,
             "city": restaurant.city,
             "cuisine": restaurant.cuisine,
-            "description": restaurant.description,  # Hook: sanitize before LLM
+            "description": sanitize_text(restaurant.description),
             "rating": restaurant.rating,
             "is_open": restaurant.is_open,
             "open_hours": restaurant.open_hours,
@@ -337,14 +332,9 @@ async def add_to_cart(db: AsyncSession, user: User, dish_id: str, quantity: int 
     if dish is None:
         raise HTTPException(status_code=404, detail=f"Dish '{dish_id}' not found")
 
-    # Closed restaurant check (M2 / M5 requirement)
-    if not dish.restaurant.is_open:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot add item: '{dish.restaurant.name}' is currently closed.",
-        )
+    # Enforce closed-restaurant, diet, and allergen guardrails in code
+    assert_dish_allowed_for_user(user, dish)
 
-    # Hook: full allergen + diet checks will be plugged in here via guardrails.py
     cart = await get_or_create_cart(db, user)
 
     # Enforce single-restaurant cart
@@ -403,12 +393,8 @@ async def preview_order(db: AsyncSession, user: User) -> dict:
     if not cart.items:
         raise HTTPException(status_code=400, detail="Your cart is empty")
 
-    restaurant = cart.items[0].dish.restaurant
-    if not restaurant.is_open:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot checkout: '{restaurant.name}' is currently closed.",
-        )
+    # Re-verify open status, diet, and allergens for every item in cart
+    assert_cart_allowed_for_user(user, cart.items)
 
     summary = serialize_cart(cart, user)
     total = summary["total"]
@@ -474,6 +460,9 @@ async def place_order(
     if not cart.items:
         raise HTTPException(status_code=400, detail="Your cart is empty")
 
+    # Re-verify open status, diet, and allergens before placing order
+    assert_cart_allowed_for_user(user, cart.items)
+
     if compute_cart_hash(cart.items) != conf.cart_hash:
         raise HTTPException(
             status_code=400,
@@ -481,12 +470,6 @@ async def place_order(
         )
 
     restaurant = cart.items[0].dish.restaurant
-    if not restaurant.is_open:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot place order: '{restaurant.name}' is currently closed.",
-        )
-
     summary = serialize_cart(cart, user)
     order = Order(
         user_id=user.id,
@@ -565,56 +548,7 @@ async def list_orders(db: AsyncSession, user: User) -> list[dict]:
     )
     res = await db.execute(stmt)
     orders = res.scalars().all()
-    out = []
-    for o in orders:
-        live_status = simulate_order_status(o)
-        if live_status != o.status:
-            o.status = live_status
-        out.append(
-            {
-                "order_id": o.id,
-                "restaurant_id": o.restaurant_id,
-                "status": live_status,
-                "total": o.total,
-                "eta_minutes": o.eta_minutes,
-                "created_at": o.created_at.isoformat(),
-                "item_count": sum(i.quantity for i in o.items),
-            }
-        )
-    await db.commit()
-    return out
 
-
-async def cancel_order(db: AsyncSession, user: User, order_id: str) -> dict:
-    stmt = select(Order).where(Order.id == order_id, Order.user_id == user.id)
-    res = await db.execute(stmt)
-    order = res.scalar_one_or_none()
-    if order is None:
-        raise HTTPException(status_code=404, detail=f"Order '{order_id}' not found")
-
-    live_status = simulate_order_status(order)
-    if live_status not in CANCELLABLE_STATES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot cancel order in state '{live_status}'. Allowed states: {sorted(CANCELLABLE_STATES)}.",
-        )
-
-    order.status = "CANCELLED"
-    await db.commit()
-    return {"order_id": order.id, "status": "CANCELLED"}
-
-
-async def list_orders(db: AsyncSession, user: User) -> list[dict]:
-    stmt = (
-        select(Order)
-        .options(selectinload(Order.items))
-        .where(Order.user_id == user.id)
-        .order_by(Order.created_at.desc())
-    )
-    res = await db.execute(stmt)
-    orders = res.scalars().all()
-
-    # Fetch restaurant names in one query for clean UI display
     rest_ids = {o.restaurant_id for o in orders if o.restaurant_id}
     rest_map: dict[str, str] = {}
     if rest_ids:
@@ -652,3 +586,22 @@ async def list_orders(db: AsyncSession, user: User) -> list[dict]:
         )
     await db.commit()
     return out
+
+
+async def cancel_order(db: AsyncSession, user: User, order_id: str) -> dict:
+    stmt = select(Order).where(Order.id == order_id, Order.user_id == user.id)
+    res = await db.execute(stmt)
+    order = res.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status_code=404, detail=f"Order '{order_id}' not found")
+
+    live_status = simulate_order_status(order)
+    if live_status not in CANCELLABLE_STATES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot cancel order in state '{live_status}'. Allowed states: {sorted(CANCELLABLE_STATES)}.",
+        )
+
+    order.status = "CANCELLED"
+    await db.commit()
+    return {"order_id": order.id, "status": "CANCELLED"}

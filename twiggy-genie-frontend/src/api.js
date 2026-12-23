@@ -143,22 +143,64 @@ export function trackOrderApi(orderId) {
 export function cancelOrderApi(orderId) {
   return request(`/api/orders/${orderId}/cancel`, { method: "POST", auth: true });
 }
-
 // ------------------------------------------------------------------
 // HOTEL PARTNER PORTAL API HELPERS (/hotel)
 // ------------------------------------------------------------------
-export function fetchHotelRestaurants() {
-  return request("/api/hotel/restaurants", { method: "GET" });
+const HOTEL_TOKEN_KEY = "twiggy_hotel_token";
+
+export function getHotelToken() {
+  return localStorage.getItem(HOTEL_TOKEN_KEY);
 }
 
-export function fetchHotelOrders(restaurantId = "") {
-  const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : "";
-  return request(`/api/hotel/orders${qs}`, { method: "GET" });
+export function setHotelToken(token) {
+  localStorage.setItem(HOTEL_TOKEN_KEY, token);
+}
+
+export function clearHotelToken() {
+  localStorage.removeItem(HOTEL_TOKEN_KEY);
+}
+
+async function hotelRequest(path, { method = "GET", body, auth = false } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth) {
+    const token = getHotelToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function fetchHotelRestaurants() {
+  return hotelRequest("/api/hotel/restaurants", { method: "GET" });
+}
+
+export function hotelLoginApi(username, password) {
+  return hotelRequest("/api/hotel/login", {
+    method: "POST",
+    body: { username, password },
+  });
+}
+
+export function fetchHotelMe() {
+  return hotelRequest("/api/hotel/me", { method: "GET", auth: true });
+}
+
+export function fetchHotelOrders() {
+  return hotelRequest("/api/hotel/orders", { method: "GET", auth: true });
 }
 
 export function updateHotelOrderStatus(orderId, status) {
-  return request(`/api/hotel/orders/${orderId}/status`, {
+  return hotelRequest(`/api/hotel/orders/${orderId}/status`, {
     method: "PATCH",
     body: { status },
+    auth: true,
   });
 }

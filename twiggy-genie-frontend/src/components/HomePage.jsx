@@ -14,7 +14,8 @@ import {
   updateProfile,
 } from "../api";
 import FoodVector from "./FoodVector";
-
+import { streamGenieChat } from "../lib/chatStream";
+import { ToolTrace } from "./ToolTrace";
 const CATEGORIES = [
   "South Indian",
   "North Indian",
@@ -80,6 +81,7 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
 
   // Address / Geolocation
   const [address, setAddress] = useState(user.address || user.city || "Pune");
+  const [selectedCity, setSelectedCity] = useState(user.city || "Pune");
   const [geoStatus, setGeoStatus] = useState("");
 
   // Genie Chat (placeholder until /api/chat SSE is wired)
@@ -102,7 +104,7 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
     setLoadingRestaurants(true);
     try {
       const data = await fetchRestaurants({
-        city: user.city,
+        city: overrides.city !== undefined ? overrides.city : user.city,
         cuisine: overrides.cuisine !== undefined ? overrides.cuisine : selectedCategory,
         query: overrides.query !== undefined ? overrides.query : searchQuery,
         veg_only: overrides.vegOnly !== undefined ? overrides.vegOnly : vegOnly,
@@ -160,6 +162,15 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
     }, 5000);
     return () => clearInterval(timer);
   }, [activeOrder]);
+
+  // Auto-search as the user types (300ms debounce)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadRestaurants({ query: searchQuery });
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
 
   async function openRestaurantMenu(restaurant) {
     setSelectedRestaurant(restaurant);
@@ -258,21 +269,140 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
   async function handleSendChat(e) {
     e.preventDefault();
     const text = chatInput.trim();
-    if (!text) return;
-    setMessages((prev) => [...prev, { role: "user", text }]);
+    if (!text || isTyping) return;
+
+    const activeToken =
+      localStorage.getItem("twiggy_token") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("auth_token") ||
+      "";
+
+    if (!activeToken) {
+      showToast("Session token not found. Please log in again.", "error");
+      return;
+    }
+
+    const userMsg = { role: "user", text };
+    const nextHistory = [...messages, userMsg];
+
+    // Add user message + empty assistant placeholder for streaming
+    setMessages([
+      ...nextHistory,
+      { role: "assistant", text: "", toolCalls: [] },
+    ]);
     setChatInput("");
     setIsTyping(true);
-    // TODO: Wire POST /api/chat (SSE streaming calling /mcp) in M4
-    setTimeout(() => {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: "Your Commerce API is live! Next step: wire /mcp and /api/chat so I can search menus and place orders from here.",
+
+    // Backend /api/chat expects { role, content }
+    const apiMessages = nextHistory.map((m) => ({
+      role: m.role,
+      content: m.text,
+    }));
+
+    try {
+      await streamGenieChat({
+        token: activeToken,
+        messages: apiMessages,
+        onToolStart: ({ name, args }) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = { ...updated[updated.length - 1] };
+            last.toolCalls = [
+              ...(last.toolCalls || []),
+              { name, args, status: "running" },
+            ];
+            updated[updated.length - 1] = last;
+            return updated;
+          });
         },
-      ]);
+        onToolEnd: ({ name, args, result }) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = { ...updated[updated.length - 1] };
+            const calls = [...(last.toolCalls || [])];
+            for (let i = calls.length - 1; i >= 0; i--) {
+              if (calls[i].name === name && calls[i].status === "running") {
+                calls[i] = { ...calls[i], args, result, status: "done" };
+                break;
+              }
+            }
+            last.toolCalls = calls;
+            updated[updated.length - 1] = last;
+            return updated;
+          });
+
+          // Sync MCP tool results directly into the main UI cards
+          try {
+            const parsed = typeof result === "string" ? JSON.parse(result) : result;
+
+            if (name === "search_restaurants" && parsed?.ok && Array.isArray(parsed.restaurants)) {
+              setSelectedRestaurant(null);
+              setMenuData(null);
+              setRestaurants(parsed.restaurants);
+              showToast(`Genie found ${parsed.restaurants.length} matching restaurants`);
+            }
+
+            if (name === "get_menu" && parsed?.ok) {
+              const restaurantMatch =
+                parsed.restaurant || {
+                  id: parsed.restaurant_id || args?.restaurant_id,
+                  name: parsed.restaurant_name || "Menu",
+                  cuisine: parsed.cuisine || "",
+                };
+              setSelectedRestaurant(restaurantMatch);
+              setMenuData(parsed);
+            }
+          } catch {
+            // ignore non-JSON tool outputs
+          }
+
+          // Auto-refresh cart & orders UI when mutation tools run
+          if (["add_to_cart", "place_order", "cancel_order","remove_from_cart"].includes(name)) {
+            loadCart();
+            loadOrders();
+          }
+        },
+        onDelta: (chunk) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = { ...updated[updated.length - 1] };
+            last.text = (last.text || "") + chunk;
+            updated[updated.length - 1] = last;
+            return updated;
+          });
+        },
+        onDone: (finalText) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = { ...updated[updated.length - 1] };
+            if (!last.text && finalText) last.text = finalText;
+            updated[updated.length - 1] = last;
+            return updated;
+          });
+          setIsTyping(false);
+        },
+        onError: (errMsg) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const last = { ...updated[updated.length - 1] };
+            last.text = `Error: ${errMsg}`;
+            updated[updated.length - 1] = last;
+            return updated;
+          });
+          setIsTyping(false);
+        },
+      });
+    } catch (err) {
+      setMessages((prev) => {
+        const updated = [...prev];
+        const last = { ...updated[updated.length - 1] };
+        last.text = `Connection failed: ${err.message}`;
+        updated[updated.length - 1] = last;
+        return updated;
+      });
+    } finally {
       setIsTyping(false);
-    }, 600);
+    }
   }
 
   function handleUseGeolocation() {
@@ -301,13 +431,28 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
     );
   }
 
+  const SUPPORTED_CITIES = [
+  "Pune",
+  "Bengaluru",
+  "Mumbai",
+  "Delhi",
+  "Hyderabad",
+  "Chennai",
+];
+
   async function handleSaveAddress(e) {
     e.preventDefault();
     try {
-      const updated = await updateProfile({ address });
+      const updated = await updateProfile({
+        address: selectedCity,
+        city: selectedCity,
+      });
       onUserUpdated(updated);
+      setAddress(updated.city);
       setShowAddressModal(false);
-      showToast("Address updated");
+      setSelectedRestaurant(null);
+      await loadRestaurants({ city: updated.city, query: searchQuery });
+      showToast(`Location updated to ${updated.city}`);
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -338,7 +483,7 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
               className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:border-orange-300 hover:shadow sm:flex"
             >
               <span className="text-orange-500">📍</span>
-              <span className="max-w-[180px] truncate">{address}</span>
+              <span className="max-w-[180px] truncate">{user.city || selectedCity}</span>
               <span className="text-slate-400">▾</span>
             </button>
           </div>
@@ -561,22 +706,17 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
           </div>
 
           <div className="custom-scroll flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
-            {messages.map((msg, i) => (
-              <div
-                key={i}
-                className={`animate-message flex ${
-                  msg.role === "user" ? "justify-end" : "justify-start"
-                }`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
-                    msg.role === "user"
-                      ? "rounded-br-sm bg-gradient-to-br from-sky-500 to-blue-600 text-white"
-                      : "rounded-bl-sm border border-slate-200/70 bg-white text-slate-800"
-                  }`}
-                >
-                  {msg.text}
+            {messages.map((m, i) => (
+              <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
+                {/* Existing message text bubble */}
+                <div className="rounded-lg px-3 py-2 ...">
+                  {m.text}
                 </div>
+
+                {/* 👇 Add this right here, under m.text */}
+                {m.role === "assistant" && m.toolCalls?.length > 0 && (
+                  <ToolTrace toolCalls={m.toolCalls} />
+                )}
               </div>
             ))}
             {isTyping && (
@@ -1004,12 +1144,25 @@ export default function HomePage({ user, onUserUpdated, onLogout }) {
               📍 Use Current Geolocation (Updates Live ETAs)
             </button>
             {geoStatus && <p className="text-xs text-slate-500">{geoStatus}</p>}
-            <input
+            <select
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-orange-400"
+            >
+              <option value="Pune">Pune</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Mumbai">Mumbai</option>
+              <option value="Delhi">Delhi</option>
+              <option value="Hyderabad">Hyderabad</option>
+              <option value="Chennai">Chennai</option>
+            </select>
+            {/* <input
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
+              placeholder="Street, area, landmark"
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm"
-            />
+            /> */}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
