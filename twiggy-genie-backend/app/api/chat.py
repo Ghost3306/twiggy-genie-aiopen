@@ -13,12 +13,92 @@ from app.models import User
 import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-router = APIRouter(prefix="/api", tags=["chat"])
+from openai import RateLimitError
+from collections import Counter
+from sqlalchemy import desc, select
 
+from app.db import AsyncSessionLocal
+from app.models import Order
 MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8000/mcp")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
+
+FALLBACK_MODELS = list(dict.fromkeys([
+    LLM_MODEL,
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+]))
+
+
+def _compact_tool_result_for_llm(tool_name: str, raw_result: str) -> str:
+    """Strip bloated fields so Groq uses far fewer tokens per turn."""
+    try:
+        data = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
+    except Exception:
+        return str(raw_result)[:1200]
+
+    if not isinstance(data, dict):
+        return str(raw_result)[:1200]
+
+    if tool_name == "search_restaurants" and isinstance(data.get("restaurants"), list):
+        slim = [
+            {
+                "id": r.get("id"),
+                "name": r.get("name"),
+                "cuisine": r.get("cuisine"),
+                "rating": r.get("rating"),
+                "eta_minutes": r.get("eta_minutes"),
+                "min_price": r.get("min_dish_price"),
+                "is_open": r.get("is_open"),
+            }
+            for r in data["restaurants"][:8]
+        ]
+        return json.dumps({"ok": data.get("ok"), "count": len(slim), "restaurants": slim})
+
+    if tool_name == "get_menu" and isinstance(data.get("dishes"), list):
+        slim_dishes = [
+            {
+                "id": d.get("id"),
+                "name": d.get("name"),
+                "price": d.get("price"),
+                "diet": d.get("diet"),
+                "allergens": d.get("allergens"),
+            }
+            for d in data["dishes"][:12]
+        ]
+        return json.dumps({
+            "ok": data.get("ok"),
+            "restaurant_id": data.get("restaurant_id"),
+            "dishes": slim_dishes,
+        })
+
+    return json.dumps(data)[:1500]
+
+
+async def _chat_with_fallback(client, messages, tools=None, temperature=0.2, max_tokens=400):
+    last_err = None
+    for model_name in FALLBACK_MODELS:
+        try:
+            kwargs = {
+                "model": model_name,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if tools is not None:
+                kwargs["tools"] = tools
+            return await client.chat.completions.create(**kwargs)
+        except RateLimitError as e:
+            last_err = e
+            continue
+    raise last_err
+
+
+router = APIRouter(prefix="/api", tags=["chat"])
+
+
+
 SYSTEM_PROMPT = """You are Twiggy Genie, a helpful, concise food-ordering assistant.
 You MUST follow these rules strictly:
 1. Always use the provided MCP tools to search restaurants, read menus, manage the cart, preview orders, place orders, track orders, and cancel orders. Never invent restaurants, prices, dishes, or order IDs.
@@ -31,6 +111,8 @@ You MUST follow these rules strictly:
 8. When calling `search_restaurants`, make at most 2 calls. If no exact dish/cuisine match is found, stop searching immediately, summarize the closest open options available, and ask if the user wants to browse one of their menus.
 9. Keep replies concise (2–3 short lines or bullet points) when listing restaurants or dishes, since the UI displays the full cards.
 10. When the user only asks to see a restaurant's menu, call `get_menu` and wait — do NOT call `add_to_cart` until the user explicitly names a dish or says to add something.
+11 Only call remove_from_cart when the user explicitly asks to remove or clear items in their latest message.
+12 When the user says "place the order" or "checkout", do NOT re-search or clear the cart; call preview_order directly (or view_cart if unsure).
 """
 
 class ChatMessage(BaseModel):
@@ -40,6 +122,19 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
+
+
+def _trim_conversation(conversation: list[dict[str, Any]], keep_last: int = 8) -> list[dict[str, Any]]:
+    if len(conversation) <= keep_last + 1:
+        return conversation
+    system_msg = conversation[0]
+    tail = conversation[-keep_last:]
+    # Always preserve the most recent user message even after many tool calls
+    if not any(m.get("role") == "user" for m in tail):
+        last_user = next((m for m in reversed(conversation) if m.get("role") == "user"), None)
+        if last_user:
+            return [system_msg, last_user, *tail]
+    return [system_msg, *tail]
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
@@ -61,6 +156,49 @@ def _mcp_tools_to_openai_tools(tools: list[Any]) -> list[dict[str, Any]]:
         )
     return converted
 
+def _compact_tool_result_for_llm(tool_name: str, raw_result: str) -> str:
+    """Strip bloated fields so Groq uses far fewer tokens per turn."""
+    try:
+        data = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
+    except Exception:
+        return raw_result[:1200]
+
+    if not isinstance(data, dict):
+        return str(raw_result)[:1200]
+
+    if tool_name == "search_restaurants" and isinstance(data.get("restaurants"), list):
+        slim = [
+            {
+                "id": r.get("id"),
+                "name": r.get("name"),
+                "cuisine": r.get("cuisine"),
+                "rating": r.get("rating"),
+                "eta_minutes": r.get("eta_minutes"),
+                "min_price": r.get("min_dish_price"),
+                "is_open": r.get("is_open"),
+            }
+            for r in data["restaurants"][:8]  # cap at 8 for the LLM
+        ]
+        return json.dumps({"ok": data.get("ok"), "count": len(slim), "restaurants": slim})
+
+    if tool_name == "get_menu" and isinstance(data.get("dishes"), list):
+        slim_dishes = [
+            {
+                "id": d.get("id"),
+                "name": d.get("name"),
+                "price": d.get("price"),
+                "diet": d.get("diet"),
+                "allergens": d.get("allergens"),
+            }
+            for d in data["dishes"][:12]  # cap at 12 for the LLM
+        ]
+        return json.dumps({
+            "ok": data.get("ok"),
+            "restaurant_id": data.get("restaurant_id"),
+            "dishes": slim_dishes,
+        })
+
+    return json.dumps(data)[:1500]
 
 async def _run_agent_stream(
     messages: list[dict[str, str]],
@@ -71,8 +209,10 @@ async def _run_agent_stream(
         yield _sse("error", {"message": "LLM_API_KEY is not configured on the backend."})
         return
 
-    client = AsyncOpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
+    client = AsyncOpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL, max_retries=0)
     headers = {"Authorization": f"Bearer {bearer_token}"}
+
+    pref_memory = await _build_preference_memory(user.id)
 
     user_context = (
         f"\nAuthenticated User Context:\n"
@@ -80,6 +220,7 @@ async def _run_agent_stream(
         f"- Diet: {user.diet}\n"
         f"- Allergens: {user.allergens or []}\n"
         f"- Default budget: ₹{user.default_budget}\n"
+        f"{pref_memory}"
     )
 
     conversation: list[dict[str, Any]] = [
@@ -101,13 +242,13 @@ async def _run_agent_stream(
                     tools_resp = await session.list_tools()
                     openai_tools = _mcp_tools_to_openai_tools(tools_resp.tools)
 
-                    # Tool-calling loop (capped to avoid infinite loops)
-                    for _ in range(8):
-                        resp = await client.chat.completions.create(
-                            model=LLM_MODEL,
-                            messages=conversation,
+                    # Tool-calling loop (capped at 4 steps to save quota & avoid loops)
+                    for _ in range(6):
+                        trimmed_messages = _trim_conversation(conversation)
+                        resp = await _chat_with_fallback(
+                            client,
+                            messages=trimmed_messages,
                             tools=openai_tools,
-                            tool_choice="auto",
                             temperature=0.2,
                         )
                         choice = resp.choices[0]
@@ -149,16 +290,20 @@ async def _run_agent_stream(
                                         getattr(c, "text", str(c)) for c in mcp_result.content
                                     )
 
+                                # Send full unmodified result to React UI cards
                                 yield _sse(
                                     "tool_end",
                                     {"name": fn_name, "args": fn_args, "result": result_text},
                                 )
 
+                                # Append compacted result to conversation to save tokens
                                 conversation.append(
                                     {
                                         "role": "tool",
                                         "tool_call_id": tc.id,
-                                        "content": result_text,
+                                        "content": _compact_tool_result_for_llm(
+                                            fn_name, result_text
+                                        ),
                                     }
                                 )
                             continue
@@ -169,23 +314,29 @@ async def _run_agent_stream(
                         yield _sse("done", {"text": final_text})
                         return
 
-                 
-                try:
-                    final_resp = await client.chat.completions.create(
-                        model=LLM_MODEL,
-                        messages=conversation,
-                        temperature=0.2,
-                    )
-                    fallback_text = (
-                        final_resp.choices[0].message.content
-                        or "I ran into an issue completing that step. Please try again."
-                    )
-                except Exception:
-                    fallback_text = "I ran into an issue completing that step. Please try again or rephrase your request."
+                    # Post-loop fallback: runs ONLY if all 4 steps were tool calls
+                    try:
+                        trimmed_messages = (
+                            conversation
+                            if len(conversation) <= 7
+                            else [conversation[0], *conversation[-6:]]
+                        )
+                        final_resp = await _chat_with_fallback(
+                            client,
+                            messages=trimmed_messages,
+                            tools=None,
+                            temperature=0.2,
+                        )
+                        fallback_text = (
+                            final_resp.choices[0].message.content
+                            or "I ran into an issue completing that step. Please try again."
+                        )
+                    except Exception:
+                        fallback_text = "I ran into an issue completing that step. Please try again or rephrase your request."
 
-                yield _sse("delta", {"text": fallback_text})
-                yield _sse("done", {"text": fallback_text})
-                return
+                    yield _sse("delta", {"text": fallback_text})
+                    yield _sse("done", {"text": fallback_text})
+                    return
     except BaseException as exc:
         import traceback
         tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -194,6 +345,10 @@ async def _run_agent_stream(
         if hasattr(exc, "exceptions") and exc.exceptions:
             detail = " | ".join(f"{type(e).__name__}: {e}" for e in exc.exceptions)
         yield _sse("error", {"message": detail})
+
+    except Exception as exc:
+        print(f"[FALLBACK ERROR] {type(exc).__name__}: {exc}", flush=True)
+        fallback_text = "I ran into an issue completing that step. Please try again or rephrase your request."
 
 
 @router.post("/chat")
@@ -215,3 +370,55 @@ async def chat_endpoint(
             "Connection": "keep-alive",
         },
     )
+
+from sqlalchemy.orm import selectinload
+
+
+async def _build_preference_memory(user_id: str) -> str:
+    """Summarize the user's past orders into a short ~25-token memory line for the LLM."""
+    try:
+        rest_counts: Counter[str] = Counter()
+        dish_counts: Counter[str] = Counter()
+
+        async with AsyncSessionLocal() as db:
+            stmt = (
+                select(Order)
+                .options(selectinload(Order.items))
+                .where(Order.user_id == user_id)
+                .order_by(desc(Order.created_at))
+                .limit(10)
+            )
+            res = await db.execute(stmt)
+            orders = res.scalars().all()
+
+            for order in orders:
+                if str(getattr(order, "status", "")).upper() == "CANCELLED":
+                    continue
+
+                rest_name = getattr(order, "restaurant_name", None)
+                if rest_name:
+                    rest_counts[str(rest_name)] += 1
+
+                raw_items = getattr(order, "items", None) or []
+                for item in raw_items:
+                    if isinstance(item, dict):
+                        name = item.get("name") or item.get("dish_name")
+                    else:
+                        name = getattr(item, "name", None) or getattr(item, "dish_name", None)
+                    if name:
+                        dish_counts[str(name)] += 1
+    except Exception:
+        return ""
+
+    if not rest_counts and not dish_counts:
+        return ""
+
+    parts = []
+    if rest_counts:
+        top_rests = ", ".join(f"{name} ({cnt}x)" for name, cnt in rest_counts.most_common(2))
+        parts.append(f"Favorite restaurants: {top_rests}")
+    if dish_counts:
+        top_dishes = ", ".join(f"{name} ({cnt}x)" for name, cnt in dish_counts.most_common(3))
+        parts.append(f"Usual dishes: {top_dishes}")
+
+    return "- Order History Memory: " + "; ".join(parts) + "\n"

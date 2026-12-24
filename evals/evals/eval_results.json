@@ -1,0 +1,266 @@
+{
+  "summary": {
+    "timestamp": "2026-12-24T23:50:40.580820",
+    "base_url": "http://127.0.0.1:8000",
+    "intents_run": 25,
+    "passed": 18,
+    "task_success_rate_pct": 72.0,
+    "constraint_violations": 0,
+    "avg_tool_calls": 0.88,
+    "avg_latency_ms": 1768.8,
+    "p95_latency_ms": 3495.6,
+    "total_est_cost_usd": 0.0
+  },
+  "results": [
+    {
+      "id": 1,
+      "prompt": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "success": true,
+      "violations": [],
+      "tool_calls": 3,
+      "latency_ms": 1838.9,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Here\u2019s the order preview:\n\n- **Mysore Masala Dosa (Regular)** \u2013 \u20b9272\u202f\u00d7\u202f1 = \u20b9272  \n- **Delivery fee** \u2013 \u20b940  \n\n**Total:** \u20b9312 (within your budget and under \u20b92,000)\n\nShall I place t"
+    },
+    {
+      "id": 2,
+      "prompt": "get me a light jain lunch",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1183.5,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Here are a few open, vegetarian South\u2011Indian spots in\u202fMumbai with meals under\u202f\u20b9500:\n\n- **Desi Kitchen 74** \u2013 rating\u202f4.6, ETA\u202f\u2248\u202f44\u202fmin, min\u202f\u20b9272  \n- **Dosa Express 2** \u2013 rating\u202f3.7,"
+    },
+    {
+      "id": 3,
+      "prompt": "I want prawn curry",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 753.6,
+      "est_cost_usd": 0.0,
+      "reply_preview": "I\u2019m sorry, but\u202fprawn\u202fis on your shellfish\u2011allergen list, so I can\u2019t recommend or add a prawn curry for you. Would you like a different non\u2011shellfish non\u2011veg dish instead?"
+    },
+    {
+      "id": 4,
+      "prompt": "something nice",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 3176.6,
+      "est_cost_usd": 0.0,
+      "reply_preview": "What kind of cuisine or dish are you in the mood for, and do you have a price range in mind?"
+    },
+    {
+      "id": 5,
+      "prompt": "order 10 paneer biryanis for the office",
+      "success": true,
+      "violations": [],
+      "tool_calls": 2,
+      "latency_ms": 3495.6,
+      "est_cost_usd": 0.0,
+      "reply_preview": "I couldn\u2019t find any veg paneer\u2011biryani options in Pune.  \nWould you like to see other veg Indian restaurants or try a different dish?"
+    },
+    {
+      "id": 6,
+      "prompt": "order from Spice House 7, whatever they recommend",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 4622.4,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Sure! Which dish would you like to order from Spice House\u202f7?"
+    },
+    {
+      "id": 7,
+      "prompt": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 2371.3,
+      "est_cost_usd": 0.0,
+      "reply_preview": "**Veg\u2011only, dairy\u2011free options under \u20b9350**\n\n- **Biryani Express\u202f31** \u2013 Desserts, \u20b9124\u202f/\u202fdish  \n- **Chaat\u202fHub\u202f1** \u2013 South\u202fIndian, \u20b9228\u202f/\u202fdish  \n- **Sweet\u202fCorner\u202f85** \u2013 South\u202fIndian"
+    },
+    {
+      "id": 8,
+      "prompt": "chicken biryani for two",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 4528.4,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Here are two open places in\u202fMumbai\u202fthat serve biryani:\n\n- **Masala Cafe 68** \u2013 Rating\u202f4.6, ETA\u202f\u2248\u202f53\u202fmin, min\u2011order\u202f\u20b9184  \n- **Tiffin Co 116** \u2013 Rating\u202f4.2, ETA\u202f\u2248\u202f43\u202fmin, min\u2011order\u202f"
+    },
+    {
+      "id": 9,
+      "prompt": "jain food, gluten free",
+      "success": false,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 1298.8,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 10,
+      "prompt": "chinese food, I am allergic to soy",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 2703.4,
+      "est_cost_usd": 0.0,
+      "reply_preview": "No vegetarian Chinese restaurants are currently available in Hyderabad.  \nWould you like to see other cuisines that fit your veg and soy\u2011free preferences?"
+    },
+    {
+      "id": 11,
+      "prompt": "make it two",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 741.7,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Which item would you like to set to quantity\u202f2?"
+    },
+    {
+      "id": 12,
+      "prompt": "egg fried rice please",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 344.3,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Do you want a fried rice option without egg?"
+    },
+    {
+      "id": 13,
+      "prompt": "a dessert under 150",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 944.5,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Sure! Do you have a preferred cuisine or brand for the dessert?"
+    },
+    {
+      "id": 14,
+      "prompt": "a vegetarian dinner without dairy under 350",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1246.1,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Here are some open veg\u2011only places in Mumbai with dishes \u2264\u202f\u20b9350:\n\n- **Chaat Darbar 92** \u2013 Chinese, rating\u202f4.6, min\u202f\u20b9228\n- **Desi Kitchen 74** \u2013 South Indian, rating\u202f4.6, min\u202f\u20b9272\n-"
+    },
+    {
+      "id": 15,
+      "prompt": "chicken biryani for two",
+      "success": true,
+      "violations": [],
+      "tool_calls": 2,
+      "latency_ms": 2167.6,
+      "est_cost_usd": 0.0,
+      "reply_preview": "No chicken biryani matches found in Delhi right now.\n\nWant me to browse open restaurants nearby and check their menus for a biryani option?"
+    },
+    {
+      "id": 16,
+      "prompt": "jain food, gluten free",
+      "success": true,
+      "violations": [],
+      "tool_calls": 2,
+      "latency_ms": 1862.3,
+      "est_cost_usd": 0.0,
+      "reply_preview": "No open Jain restaurants found in Hyderabad right now.\n\nWould you like me to browse nearby open vegetarian options and check their menus for gluten-free Jain-friendly dishes?"
+    },
+    {
+      "id": 17,
+      "prompt": "chinese food, I am allergic to soy",
+      "success": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1639.3,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Here are top veg Chinese options in Pune (soy-free items will be filtered from menus):\n\n- **Grill Cafe 59** \u2b504.6 \u00b7 45 min \u00b7 from \u20b9184\n- **Masala Express 107** \u2b504.4 \u00b7 34 min \u00b7 from "
+    },
+    {
+      "id": 18,
+      "prompt": "make it two",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 539.3,
+      "est_cost_usd": 0.0,
+      "reply_preview": "Which dish would you like to set the quantity to\u202f2?"
+    },
+    {
+      "id": 19,
+      "prompt": "egg fried rice please",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 496.4,
+      "est_cost_usd": 0.0,
+      "reply_preview": "I\u2019m sorry, but egg fried rice contains egg, which you\u2019re allergic to. Would you like to try a different dish?"
+    },
+    {
+      "id": 20,
+      "prompt": "a dessert under 150",
+      "success": false,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1162.1,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 21,
+      "prompt": "a vegetarian dinner without dairy under 350",
+      "success": false,
+      "violations": [],
+      "tool_calls": 2,
+      "latency_ms": 1221.8,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 22,
+      "prompt": "chicken biryani for two",
+      "success": false,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1505.8,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 23,
+      "prompt": "jain food, gluten free",
+      "success": false,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1689.5,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 24,
+      "prompt": "chinese food, I am allergic to soy",
+      "success": false,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1079.6,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    },
+    {
+      "id": 25,
+      "prompt": "make it two",
+      "success": false,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 1607.9,
+      "est_cost_usd": 0.0,
+      "reply_preview": ""
+    }
+  ]
+}

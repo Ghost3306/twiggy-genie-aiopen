@@ -43,3 +43,25 @@ twiggy-genie/
 ├── tests/                       # Unit & integration tests
 ├── ARCHITECTURE.md
 └── README.md
+
+
+---
+
+## Eval Harness & MCP Connection
+
+### 1. Create an isolated eval user token
+```bash
+curl -X POST [http://127.0.0.1:8000/api/eval/token](http://127.0.0.1:8000/api/eval/token) \
+  -H "Content-Type: application/json" \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget": 1000}'
+
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "[http://127.0.0.1:8000/mcp](http://127.0.0.1:8000/mcp)",
+      "headers": {
+        "Authorization": "Bearer <EVAL_TOKEN>"
+      }
+    }
+  }
+}

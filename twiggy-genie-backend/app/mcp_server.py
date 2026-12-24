@@ -2,10 +2,10 @@ from typing import Any
 
 from fastapi import HTTPException
 from mcp.server.mcpserver import Context, MCPServer
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.db import AsyncSessionLocal
-from app.models import ApiToken, User
+from app.models import ApiToken, Cart, CartItem, User
 from app.services import commerce_service
 
 # Create stateless Streamable HTTP MCP server mounted at /mcp
@@ -203,25 +203,30 @@ async def cancel_order(ctx: Context, order_id: str) -> dict[str, Any]:
         return _format_error(e)
 
 @mcp.tool()
-async def remove_from_cart(dish_id: str) -> dict:
+async def remove_from_cart(ctx: Context, dish_id: str) -> dict[str, Any]:
     """Remove a dish from the authenticated user's cart (or pass 'ALL' to clear the cart)."""
-    # Replace these 2 lines with the exact auth + DB session lines from add_to_cart:
-    async with SessionLocal() as db:
-        user = await get_mcp_user(db)
-        cart = await get_or_create_cart(db, user.id)
+    try:
+        user = await _get_authenticated_user(ctx)
+        async with AsyncSessionLocal() as db:
+            res = await db.execute(select(Cart).where(Cart.user_id == user.id))
+            cart = res.scalar_one_or_none()
+            if cart is None:
+                return {"ok": True, "message": "Cart is already empty."}
 
-        if dish_id.upper() == "ALL":
-            await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
-            await db.commit()
-            return {"ok": True, "message": "Cart cleared."}
+            if dish_id.upper() == "ALL":
+                await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+                await db.commit()
+                return {"ok": True, "message": "Cart cleared."}
 
-        res = await db.execute(
-            delete(CartItem).where(
-                CartItem.cart_id == cart.id,
-                CartItem.dish_id == dish_id,
+            del_res = await db.execute(
+                delete(CartItem).where(
+                    CartItem.cart_id == cart.id,
+                    CartItem.dish_id == dish_id,
+                )
             )
-        )
-        await db.commit()
-        if res.rowcount == 0:
-            return {"ok": False, "error": f"Dish {dish_id} not found in cart."}
-        return {"ok": True, "removed_dish_id": dish_id}
+            await db.commit()
+            if del_res.rowcount == 0:
+                return {"ok": False, "error": f"Dish {dish_id} not found in cart."}
+            return {"ok": True, "removed_dish_id": dish_id}
+    except Exception as e:
+        return _format_error(e)
