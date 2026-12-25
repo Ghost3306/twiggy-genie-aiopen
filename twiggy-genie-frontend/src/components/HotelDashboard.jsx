@@ -17,7 +17,7 @@ const NEXT_ACTION = {
   OUT_FOR_DELIVERY: { label: "Mark Delivered", next: "DELIVERED", color: "bg-emerald-600 hover:bg-emerald-700" },
 };
 
-export default function HotelDashboard() {
+export default function HotelDashboard({ onBack }) {
   const [hotel, setHotel] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -177,12 +177,13 @@ export default function HotelDashboard() {
             {loggingIn ? "Signing in..." : "Sign In to Kitchen Dashboard"}
           </button>
 
-          <a
-            href="/"
-            className="block text-center text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
+          <button
+            type="button"
+            onClick={onBack}
+            className="block w-full text-center text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
           >
             ← Back to Customer App
-          </a>
+          </button>
         </form>
       </div>
     );

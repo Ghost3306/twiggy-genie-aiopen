@@ -14,7 +14,6 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(!isHotelRoute);
 
-  // Update view automatically if the URL hash changes
   useEffect(() => {
     const handleHashChange = () => {
       setIsHotelRoute(
@@ -47,14 +46,23 @@ export default function App() {
       .finally(() => setCheckingAuth(false));
   }, [isHotelRoute]);
 
-  // Separate URL for hotels: /#/hotel (or /hotel locally)
-  if (isHotelRoute) {
-    return <HotelDashboard />;
+  function openHotel() {
+    window.location.hash = "#/hotel";
+    setIsHotelRoute(true);
+  }
+
+  function openCustomerApp() {
+    window.location.hash = "";
+    setIsHotelRoute(false);
   }
 
   function handleLogout() {
     clearToken();
     setUser(null);
+  }
+
+  if (isHotelRoute) {
+    return <HotelDashboard onBack={openCustomerApp} />;
   }
 
   if (checkingAuth) {
@@ -66,7 +74,12 @@ export default function App() {
   }
 
   if (!user) {
-    return <AuthPage onAuthSuccess={(u) => setUser(u)} />;
+    return (
+      <AuthPage
+        onAuthSuccess={(u) => setUser(u)}
+        onOpenHotel={openHotel}
+      />
+    );
   }
 
   return (
