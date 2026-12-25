@@ -10,7 +10,10 @@ from app.services import commerce_service
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-mcp = FastMCP(
+from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+
+mcp = MCPServer(
     "Twiggy Genie",
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
