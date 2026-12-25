@@ -2,25 +2,14 @@ from typing import Any
 
 from fastapi import HTTPException
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import delete, select
 
 from app.db import AsyncSessionLocal
 from app.models import ApiToken, Cart, CartItem, User
 from app.services import commerce_service
 
-mcp = MCPServer(
-    "Twiggy Genie",
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[
-            "twiggy-genie-aiopen.onrender.com",
-            "twiggy-genie-aiopen.onrender.com:*",
-            "localhost:*",
-            "127.0.0.1:*",
-        ],
-    ),
-)
+# Create stateless Streamable HTTP MCP server mounted at /mcp
+mcp = MCPServer("Twiggy Genie")
 # Create stateless Streamable HTTP MCP server mounted at /mcp
 # mcp = MCPServer("Twiggy Genie")
 

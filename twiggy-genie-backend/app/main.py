@@ -10,9 +10,20 @@ from app.db import init_db
 from app.mcp_server import mcp
 from app.api.chat import router as chat_router
 
+from mcp.server.transport_security import TransportSecuritySettings
+
 mcp_app = mcp.streamable_http_app(
     streamable_http_path="/mcp",
     stateless_http=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "twiggy-genie-aiopen.onrender.com",
+            "twiggy-genie-aiopen.onrender.com:*",
+            "localhost:*",
+            "127.0.0.1:*",
+        ],
+    ),
 )
 
 
