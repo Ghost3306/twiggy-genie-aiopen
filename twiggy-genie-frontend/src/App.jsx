@@ -5,13 +5,32 @@ import HomePage from "./components/HomePage";
 import HotelDashboard from "./components/HotelDashboard";
 
 export default function App() {
-  const isHotelRoute = window.location.pathname.startsWith("/hotel");
+  const [isHotelRoute, setIsHotelRoute] = useState(
+    () =>
+      window.location.pathname.startsWith("/hotel") ||
+      window.location.hash.startsWith("#/hotel")
+  );
 
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(!isHotelRoute);
 
+  // Update view automatically if the URL hash changes
   useEffect(() => {
-    if (isHotelRoute) return;
+    const handleHashChange = () => {
+      setIsHotelRoute(
+        window.location.pathname.startsWith("/hotel") ||
+          window.location.hash.startsWith("#/hotel")
+      );
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (isHotelRoute) {
+      setCheckingAuth(false);
+      return;
+    }
 
     const token = getToken();
     if (!token) {
@@ -28,7 +47,7 @@ export default function App() {
       .finally(() => setCheckingAuth(false));
   }, [isHotelRoute]);
 
-  // Separate URL for hotels: /hotel
+  // Separate URL for hotels: /#/hotel (or /hotel locally)
   if (isHotelRoute) {
     return <HotelDashboard />;
   }
