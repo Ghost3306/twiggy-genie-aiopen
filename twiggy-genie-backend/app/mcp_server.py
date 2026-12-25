@@ -2,16 +2,12 @@ from typing import Any
 
 from fastapi import HTTPException
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import delete, select
 
 from app.db import AsyncSessionLocal
 from app.models import ApiToken, Cart, CartItem, User
 from app.services import commerce_service
-from mcp.server.fastmcp import FastMCP
-from mcp.server.transport_security import TransportSecuritySettings
-
-from mcp.server.mcpserver import MCPServer
-from mcp.server.transport_security import TransportSecuritySettings
 
 mcp = MCPServer(
     "Twiggy Genie",
