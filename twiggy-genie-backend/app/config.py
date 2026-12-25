@@ -5,7 +5,7 @@ load_dotenv()
 
 # Local default: SQLite file inside backend/
 # Production (Neon): postgresql+asyncpg://user:pass@host/db?ssl=require
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://neondb_owner:npg_Me7dzHF6tGbB@ep-broad-lab-bsosln10-pooler.c-7.ap-southeast-1.aws.neon.tech/neondb?ssl=require")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./twiggy_genie.db")
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-in-prod")
 
 ALLOWED_ORIGINS = [
