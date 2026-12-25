@@ -7,9 +7,23 @@ from sqlalchemy import delete, select
 from app.db import AsyncSessionLocal
 from app.models import ApiToken, Cart, CartItem, User
 from app.services import commerce_service
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
+mcp = FastMCP(
+    "Twiggy Genie",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "twiggy-genie-aiopen.onrender.com",
+            "twiggy-genie-aiopen.onrender.com:*",
+            "localhost:*",
+            "127.0.0.1:*",
+        ],
+    ),
+)
 # Create stateless Streamable HTTP MCP server mounted at /mcp
-mcp = MCPServer("Twiggy Genie")
+# mcp = MCPServer("Twiggy Genie")
 
 async def _get_authenticated_user(ctx: Context) -> User:
     """Extract Authorization: Bearer <token> from the MCP HTTP request and load the User."""
